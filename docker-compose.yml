@@ -1,0 +1,40 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-wattwise}
+      POSTGRES_USER: ${POSTGRES_USER:-wattwise}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-this-local-password}
+    volumes:
+      - wattwise_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wattwise} -d ${POSTGRES_DB:-wattwise}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  backend:
+    build: ./backend
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-wattwise}:${POSTGRES_PASSWORD:-change-this-local-password}@db:5432/${POSTGRES_DB:-wattwise}
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-https://litellm.vezilka.ai/v1}
+      LITELLM_MODEL: ${LITELLM_MODEL:-qwen4-7}
+      LITELLM_API_KEY: ${LITELLM_API_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+    ports: ["8000:8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    volumes: ["./frontend:/app"]
+    command: sh -c "npm install && npm run dev"
+    ports: ["5173:5173"]
+    environment:
+      VITE_API_URL: http://localhost:8000
+    depends_on: [backend]
+volumes:
+  wattwise_db:

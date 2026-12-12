@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-wattwise}
+      POSTGRES_USER: ${POSTGRES_USER:-wattwise}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in RepoRun secrets}
+    volumes:
+      - wattwise_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wattwise} -d ${POSTGRES_DB:-wattwise}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in RepoRun secrets}
+      LITELLM_BASE_URL: ${LITELLM_BASE_URL:-https://litellm.vezilka.ai/v1}
+      LITELLM_MODEL: ${LITELLM_MODEL:?Set LITELLM_MODEL in RepoRun secrets}
+      LITELLM_API_KEY: ${LITELLM_API_KEY:?Set LITELLM_API_KEY in RepoRun secrets}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS to deployed frontend origin}
+    ports: ["8000:8000"]
+    depends_on:
+      db:
+        condition: service_healthy
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: ${VITE_API_URL:?Set VITE_API_URL to deployed API URL}
+    ports: ["8080:8080"]
+    depends_on: [backend]
+volumes:
+  wattwise_db:
